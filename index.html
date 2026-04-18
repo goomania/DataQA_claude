@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Data Q&A — Ask Questions About Your Data with Gemini</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #171a24;
+    --surface-2: #1f2330;
+    --border: #2a2f3f;
+    --text: #e6e8ef;
+    --text-dim: #9aa0b4;
+    --accent: #7c8cff;
+    --accent-2: #4ec9b0;
+    --warn: #f3c969;
+    --danger: #ef6a6a;
+    --chart-1: #7c8cff;
+    --chart-2: #4ec9b0;
+    --chart-3: #f3c969;
+    --chart-4: #ef6a6a;
+    --chart-5: #c792ea;
+    --chart-6: #82d4ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    background: var(--surface);
+  }
+  header h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  header .subtitle {
+    color: var(--text-dim);
+    font-size: 13px;
+    margin-top: 2px;
+  }
+  .header-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .container {
+    padding: 24px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  .grid {
+    display: grid;
+    gap: 20px;
+  }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); }
+  .grid-4 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+  }
+  .card h2 {
+    margin: 0 0 14px 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .stat-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .stat-label {
+    font-size: 12px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .stat-value {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .stat-sub {
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  button, .btn {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  button:hover, .btn:hover { background: var(--border); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.primary {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+  button.primary:hover { background: #6a7bef; }
+  input[type="text"], input[type="password"], input[type="file"], textarea, select {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 9px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+    width: 100%;
+  }
+  input:focus, textarea:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  textarea { resize: vertical; min-height: 60px; }
+  .chart-container {
+    position: relative;
+    height: 280px;
+  }
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .upload-zone:hover, .upload-zone.drag {
+    border-color: var(--accent);
+    background: var(--surface-2);
+  }
+  .upload-zone p { margin: 6px 0; color: var(--text-dim); font-size: 13px; }
+  .qa-chat {
+    max-height: 500px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 4px;
+  }
+  .qa-msg {
+    padding: 12px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .qa-msg.user {
+    background: var(--accent);
+    color: white;
+    align-self: flex-end;
+    max-width: 85%;
+  }
+  .qa-msg.assistant {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    align-self: flex-start;
+    max-width: 95%;
+    white-space: pre-wrap;
+  }
+  .qa-msg.error {
+    background: rgba(239, 106, 106, 0.1);
+    border: 1px solid var(--danger);
+    color: var(--danger);
+    align-self: flex-start;
+    max-width: 95%;
+  }
+  .qa-msg pre {
+    background: var(--bg);
+    padding: 10px;
+    border-radius: 6px;
+    overflow-x: auto;
+    font-size: 12px;
+    margin: 8px 0;
+    border: 1px solid var(--border);
+  }
+  .qa-msg code {
+    background: var(--bg);
+    padding: 2px 5px;
+    border-radius: 3px;
+    font-size: 12px;
+  }
+  .qa-msg table {
+    border-collapse: collapse;
+    margin: 8px 0;
+    font-size: 12px;
+    width: 100%;
+  }
+  .qa-msg th, .qa-msg td {
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    text-align: left;
+  }
+  .qa-msg th {
+    background: var(--bg);
+    font-weight: 600;
+  }
+  .qa-input-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .qa-input-row input { flex: 1; }
+  .data-preview {
+    overflow-x: auto;
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .data-preview table {
+    border-collapse: collapse;
+    font-size: 12px;
+    width: 100%;
+  }
+  .data-preview th {
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 600;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .data-preview td {
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .data-preview tr:hover td { background: var(--surface-2); color: var(--text); }
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    background: var(--surface-2);
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+  .tag.success { color: var(--accent-2); border-color: rgba(78, 201, 176, 0.3); }
+  .tag.warn { color: var(--warn); border-color: rgba(243, 201, 105, 0.3); }
+  .suggested-questions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .sq {
+    font-size: 12px;
+    padding: 5px 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .sq:hover { border-color: var(--accent); color: var(--accent); }
+  .loading {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    padding: 12px 18px;
+    border-radius: 6px;
+    font-size: 13px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    z-index: 1000;
+    transform: translateX(450px);
+    transition: transform 0.25s;
+  }
+  .toast.show { transform: translateX(0); }
+  .toast.success { border-color: var(--accent-2); }
+  .toast.error { border-color: var(--danger); }
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 900;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+    max-width: 480px;
+    width: 90%;
+  }
+  .modal h3 { margin: 0 0 12px 0; font-size: 16px; }
+  .modal p { color: var(--text-dim); font-size: 13px; margin: 8px 0; }
+  .modal .field { margin: 14px 0; }
+  .modal label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 6px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .hidden { display: none !important; }
+  .flex-gap { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  a { color: var(--accent); }
+  .help-link { font-size: 12px; color: var(--text-dim); }
+  .empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-dim);
+  }
+  .empty-state h3 { color: var(--text); margin-bottom: 8px; }
+  details { margin-top: 12px; }
+  summary {
+    cursor: pointer;
+    color: var(--text-dim);
+    font-size: 12px;
+    user-select: none;
+  }
+  summary:hover { color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>📊 Data Q&A</h1>
+    <div class="subtitle">Ask questions about your data in plain English — powered by Gemini</div>
+  </div>
+  <div class="header-actions">
+    <span id="apiStatus" class="tag">No API Key</span>
+    <button onclick="openSettings()">⚙️ Settings</button>
+  </div>
+</header>
+
+<div class="container grid" id="mainContent">
+  <!-- Step 1: Data Source -->
+  <div class="card" id="dataSourceCard">
+    <h2>
+      <span>1. Load Data</span>
+      <span id="dataStatus" class="tag">No data loaded</span>
+    </h2>
+    <div class="flex-gap" style="margin-bottom: 12px;">
+      <button class="primary" onclick="loadSampleData()">📥 Load Sample Dataset</button>
+      <label class="btn" style="cursor: pointer;">
+        📁 Upload CSV
+        <input type="file" id="fileInput" accept=".csv" style="display: none" onchange="handleFileUpload(event)" />
+      </label>
+      <button onclick="downloadCurrentData()" id="downloadBtn" disabled>⬇️ Download Current Data</button>
+      <button onclick="clearData()" id="clearBtn" disabled>🗑️ Clear</button>
+    </div>
+    <div class="upload-zone" id="dropZone">
+      <p><strong>Drop a CSV file here</strong> or click "Upload CSV" above</p>
+      <p style="font-size: 11px;">Or click "Load Sample Dataset" to try with retail sales data (1000 rows)</p>
+    </div>
+    <div id="dataPreviewContainer" class="hidden" style="margin-top: 16px;">
+      <div class="flex-gap" style="margin-bottom: 8px; justify-content: space-between;">
+        <div id="dataSummary" style="font-size: 12px; color: var(--text-dim);"></div>
+      </div>
+      <div class="data-preview">
+        <table id="dataTable"></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats row -->
+  <div class="grid grid-4 hidden" id="statsRow"></div>
+
+  <!-- Charts -->
+  <div class="grid grid-2 hidden" id="chartsGrid">
+    <div class="card">
+      <h2>📈 Chart 1 <select id="chart1Select" style="width: auto;" onchange="renderChart1()"></select></h2>
+      <div class="chart-container"><canvas id="chart1"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>📊 Chart 2 <select id="chart2Select" style="width: auto;" onchange="renderChart2()"></select></h2>
+      <div class="chart-container"><canvas id="chart2"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>🥧 Chart 3 <select id="chart3Select" style="width: auto;" onchange="renderChart3()"></select></h2>
+      <div class="chart-container"><canvas id="chart3"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>📉 Chart 4 <select id="chart4Select" style="width: auto;" onchange="renderChart4()"></select></h2>
+      <div class="chart-container"><canvas id="chart4"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Q&A Section -->
+  <div class="card hidden" id="qaCard">
+    <h2>
+      <span>💬 Ask Questions About Your Data</span>
+      <button onclick="exportAnalysis()" id="exportBtn" disabled>📤 Export Analysis</button>
+    </h2>
+    <div id="qaChat" class="qa-chat">
+      <div class="empty-state">
+        <h3>Ask anything about your data</h3>
+        <p>Gemini will analyze your dataset and answer in plain English with insights, numbers, and tables.</p>
+      </div>
+    </div>
+    <div class="suggested-questions" id="suggestedQuestions"></div>
+    <div class="qa-input-row">
+      <input type="text" id="qaInput" placeholder="e.g., What are the top 5 products by revenue?" onkeydown="if(event.key==='Enter' && !event.shiftKey) askQuestion()" />
+      <button class="primary" id="askBtn" onclick="askQuestion()">Ask</button>
+    </div>
+    <div class="help-link" style="margin-top: 6px;">
+      💡 Tip: Try questions like "which region has highest profit?", "show me monthly trend", or "compare categories by returns rate"
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal">
+    <h3>Gemini API Settings</h3>
+    <p>Your API key is stored only in your browser's memory and is never sent anywhere except Google's Gemini API.</p>
+    <div class="field">
+      <label>Gemini API Key</label>
+      <input type="password" id="apiKeyInput" placeholder="AIza..." />
+      <p style="font-size: 11px; margin-top: 6px;">
+        Don't have one? Get a free key at
+        <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>
+      </p>
+    </div>
+    <div class="field">
+      <label>Model</label>
+      <select id="modelSelect">
+        <option value="gemini-2.0-flash">gemini-2.0-flash (recommended, free tier)</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+        <option value="gemini-1.5-flash">gemini-1.5-flash</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>
+        <input type="checkbox" id="rememberKey" /> Remember API key in this browser (localStorage)
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button onclick="closeSettings()">Cancel</button>
+      <button class="primary" onclick="saveSettings()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// =============== State ===============
+const state = {
+  data: null,         // array of objects
+  columns: [],        // column names
+  columnTypes: {},    // { colName: 'number' | 'string' | 'date' }
+  filename: null,
+  apiKey: null,
+  model: 'gemini-2.0-flash',
+  qaHistory: [],      // { role, content, timestamp }
+  charts: {},         // { chart1: Chart instance, ... }
+};
+
+// =============== Utilities ===============
+function showToast(msg, type = '') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + type;
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function escapeHtml(s) {
+  if (s === null || s === undefined) return '';
+  return String(s)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function formatNumber(n) {
+  if (typeof n !== 'number' || isNaN(n)) return n;
+  if (Number.isInteger(n)) return n.toLocaleString();
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+// =============== Settings ===============
+function openSettings() {
+  document.getElementById('apiKeyInput').value = state.apiKey || '';
+  document.getElementById('modelSelect').value = state.model;
+  document.getElementById('rememberKey').checked = !!localStorage.getItem('gemini_api_key');
+  document.getElementById('settingsModal').classList.add('show');
+}
+function closeSettings() {
+  document.getElementById('settingsModal').classList.remove('show');
+}
+function saveSettings() {
+  const key = document.getElementById('apiKeyInput').value.trim();
+  const model = document.getElementById('modelSelect').value;
+  const remember = document.getElementById('rememberKey').checked;
+  state.apiKey = key || null;
+  state.model = model;
+  if (remember && key) {
+    localStorage.setItem('gemini_api_key', key);
+    localStorage.setItem('gemini_model', model);
+  } else {
+    localStorage.removeItem('gemini_api_key');
+    localStorage.removeItem('gemini_model');
+  }
+  updateApiStatus();
+  closeSettings();
+  showToast(key ? 'Settings saved' : 'API key cleared', key ? 'success' : '');
+}
+function updateApiStatus() {
+  const el = document.getElementById('apiStatus');
+  if (state.apiKey) {
+    el.textContent = `✓ ${state.model}`;
+    el.className = 'tag success';
+  } else {
+    el.textContent = 'No API Key';
+    el.className = 'tag warn';
+  }
+}
+function loadStoredSettings() {
+  const key = localStorage.getItem('gemini_api_key');
+  const model = localStorage.getItem('gemini_model');
+  if (key) state.apiKey = key;
+  if (model) state.model = model;
+  updateApiStatus();
+}
+
+// =============== Data Loading ===============
+async function loadSampleData() {
+  try {
+    showToast('Loading sample dataset...');
+    // Try to fetch from same directory; if that fails, use embedded data
+    let text;
+    try {
+      const res = await fetch('sample_sales_data.csv');
+      if (!res.ok) throw new Error('Not found');
+      text = await res.text();
+    } catch (e) {
+      // Fallback: use embedded sample (smaller)
+      text = EMBEDDED_SAMPLE_CSV;
+    }
+    parseAndLoadCsv(text, 'sample_sales_data.csv');
+  } catch (err) {
+    showToast('Failed to load sample: ' + err.message, 'error');
+  }
+}
+
+function handleFileUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => parseAndLoadCsv(reader.result, file.name);
+  reader.onerror = () => showToast('Failed to read file', 'error');
+  reader.readAsText(file);
+}
+
+function parseAndLoadCsv(text, filename) {
+  const parsed = Papa.parse(text, {
+    header: true,
+    skipEmptyLines: true,
+    dynamicTyping: true,
+    transformHeader: h => h.trim(),
+  });
+  if (parsed.errors.length > 0 && parsed.data.length === 0) {
+    showToast('CSV parse error: ' + parsed.errors[0].message, 'error');
+    return;
+  }
+  if (!parsed.data || parsed.data.length === 0) {
+    showToast('No data found in file', 'error');
+    return;
+  }
+  state.data = parsed.data;
+  state.columns = parsed.meta.fields || Object.keys(parsed.data[0]);
+  state.filename = filename;
+  state.columnTypes = detectColumnTypes(state.data, state.columns);
+  onDataLoaded();
+  showToast(`Loaded ${parsed.data.length} rows from ${filename}`, 'success');
+}
+
+function detectColumnTypes(rows, columns) {
+  const types = {};
+  const sampleSize = Math.min(50, rows.length);
+  for (const col of columns) {
+    let numCount = 0, dateCount = 0, strCount = 0;
+    for (let i = 0; i < sampleSize; i++) {
+      const v = rows[i][col];
+      if (v === null || v === undefined || v === '') continue;
+      if (typeof v === 'number') numCount++;
+      else if (typeof v === 'string') {
+        // Check date
+        if (/^\d{4}-\d{2}-\d{2}/.test(v) || /^\d{1,2}\/\d{1,2}\/\d{2,4}/.test(v)) {
+          dateCount++;
+        } else {
+          strCount++;
+        }
+      }
+    }
+    if (dateCount > numCount && dateCount > strCount) types[col] = 'date';
+    else if (numCount > strCount) types[col] = 'number';
+    else types[col] = 'string';
+  }
+  return types;
+}
+
+function clearData() {
+  state.data = null;
+  state.columns = [];
+  state.filename = null;
+  state.qaHistory = [];
+  // Destroy charts
+  Object.values(state.charts).forEach(c => c && c.destroy());
+  state.charts = {};
+  document.getElementById('dataPreviewContainer').classList.add('hidden');
+  document.getElementById('statsRow').classList.add('hidden');
+  document.getElementById('chartsGrid').classList.add('hidden');
+  document.getElementById('qaCard').classList.add('hidden');
+  document.getElementById('downloadBtn').disabled = true;
+  document.getElementById('clearBtn').disabled = true;
+  document.getElementById('exportBtn').disabled = true;
+  document.getElementById('dataStatus').textContent = 'No data loaded';
+  document.getElementById('dataStatus').className = 'tag';
+  document.getElementById('qaChat').innerHTML = '<div class="empty-state"><h3>Ask anything about your data</h3><p>Gemini will analyze your dataset and answer in plain English with insights, numbers, and tables.</p></div>';
+  showToast('Data cleared');
+}
+
+function downloadCurrentData() {
+  if (!state.data) return;
+  const csv = Papa.unparse(state.data);
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = state.filename || 'data.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Data downloaded', 'success');
+}
+
+function onDataLoaded() {
+  document.getElementById('downloadBtn').disabled = false;
+  document.getElementById('clearBtn').disabled = false;
+  document.getElementById('exportBtn').disabled = false;
+  document.getElementById('dataStatus').textContent = `✓ ${state.data.length} rows × ${state.columns.length} cols`;
+  document.getElementById('dataStatus').className = 'tag success';
+  document.getElementById('dataPreviewContainer').classList.remove('hidden');
+  document.getElementById('statsRow').classList.remove('hidden');
+  document.getElementById('chartsGrid').classList.remove('hidden');
+  document.getElementById('qaCard').classList.remove('hidden');
+  renderDataPreview();
+  renderStats();
+  populateChartSelectors();
+  renderAllCharts();
+  renderSuggestedQuestions();
+}
+
+function renderDataPreview() {
+  const table = document.getElementById('dataTable');
+  const preview = state.data.slice(0, 10);
+  const header = '<thead><tr>' + state.columns.map(c => `<th>${escapeHtml(c)} <span style="font-size:10px;color:var(--text-dim)">(${state.columnTypes[c] || 'string'})</span></th>`).join('') + '</tr></thead>';
+  const body = '<tbody>' + preview.map(row =>
+    '<tr>' + state.columns.map(c => `<td>${escapeHtml(row[c])}</td>`).join('') + '</tr>'
+  ).join('') + '</tbody>';
+  table.innerHTML = header + body;
+  const numCols = state.columns.filter(c => state.columnTypes[c] === 'number').length;
+  const dateCols = state.columns.filter(c => state.columnTypes[c] === 'date').length;
+  document.getElementById('dataSummary').innerHTML =
+    `Showing first 10 of <strong>${state.data.length}</strong> rows • ${state.columns.length} columns (${numCols} numeric, ${dateCols} date, ${state.columns.length - numCols - dateCols} text) • File: <code>${escapeHtml(state.filename)}</code>`;
+}
+
+// =============== Summary Stats ===============
+function renderStats() {
+  const numericCols = state.columns.filter(c => state.columnTypes[c] === 'number');
+  const statsRow = document.getElementById('statsRow');
+  let html = '';
+  // Row count
+  html += `<div class="card stat-card"><div class="stat-label">Total Records</div><div class="stat-value">${state.data.length.toLocaleString()}</div><div class="stat-sub">${state.columns.length} columns</div></div>`;
+
+  // Prefer money-like columns for stat cards (Revenue, Profit, Amount, etc.)
+  const moneyRegex = /revenue|profit|amount|sales|total|price|cost/i;
+  const moneyFirst = [
+    ...numericCols.filter(c => moneyRegex.test(c)),
+    ...numericCols.filter(c => !moneyRegex.test(c))
+  ];
+  const topNumerics = moneyFirst.slice(0, 3);
+  for (const col of topNumerics) {
+    const values = state.data.map(r => r[col]).filter(v => typeof v === 'number' && !isNaN(v));
+    const sum = values.reduce((a, b) => a + b, 0);
+    const avg = sum / (values.length || 1);
+    const max = Math.max(...values);
+    const isMoneyLike = /amount|price|revenue|cost|profit|sales|total/i.test(col);
+    const fmt = v => isMoneyLike ? '$' + formatNumber(Math.round(v)) : formatNumber(v);
+    html += `<div class="card stat-card">
+      <div class="stat-label">${escapeHtml(col)}</div>
+      <div class="stat-value">${fmt(sum)}</div>
+      <div class="stat-sub">Avg: ${fmt(avg)} • Max: ${fmt(max)}</div>
+    </div>`;
+  }
+  statsRow.innerHTML = html;
+}
+
+// =============== Charts ===============
+function populateChartSelectors() {
+  const stringCols = state.columns.filter(c => state.columnTypes[c] === 'string');
+  const numericCols = state.columns.filter(c => state.columnTypes[c] === 'number');
+  const dateCols = state.columns.filter(c => state.columnTypes[c] === 'date');
+
+  const sel1 = document.getElementById('chart1Select');
+  const sel2 = document.getElementById('chart2Select');
+  const sel3 = document.getElementById('chart3Select');
+  const sel4 = document.getElementById('chart4Select');
+
+  // Chart 1: Bar — numeric by string dim
+  sel1.innerHTML = stringCols.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)} by count</option>`).join('') +
+    stringCols.flatMap(c => numericCols.map(n => `<option value="${escapeHtml(c)}|${escapeHtml(n)}">${escapeHtml(c)} × sum(${escapeHtml(n)})</option>`)).join('');
+
+  // Chart 2: Time series or second dim
+  if (dateCols.length > 0 && numericCols.length > 0) {
+    sel2.innerHTML = dateCols.flatMap(d => numericCols.map(n => `<option value="${escapeHtml(d)}|${escapeHtml(n)}">${escapeHtml(n)} over ${escapeHtml(d)}</option>`)).join('');
+  } else {
+    sel2.innerHTML = stringCols.flatMap(c => numericCols.map(n => `<option value="${escapeHtml(c)}|${escapeHtml(n)}">avg(${escapeHtml(n)}) by ${escapeHtml(c)}</option>`)).join('');
+  }
+
+  // Chart 3: pie
+  sel3.innerHTML = stringCols.map(c => `<option value="${escapeHtml(c)}">Distribution of ${escapeHtml(c)}</option>`).join('');
+
+  // Chart 4: scatter/another dimension
+  if (numericCols.length >= 2) {
+    sel4.innerHTML = numericCols.flatMap((a, i) => numericCols.slice(i+1).map(b => `<option value="${escapeHtml(a)}|${escapeHtml(b)}">${escapeHtml(a)} vs ${escapeHtml(b)}</option>`)).join('');
+  } else {
+    sel4.innerHTML = stringCols.map(c => `<option value="${escapeHtml(c)}">Top ${escapeHtml(c)} (bar)</option>`).join('');
+  }
+}
+
+function groupBy(rows, keyCol, valCol, aggFn = 'sum') {
+  const groups = {};
+  for (const r of rows) {
+    const k = r[keyCol];
+    if (k === null || k === undefined || k === '') continue;
+    if (!groups[k]) groups[k] = [];
+    const v = valCol ? r[valCol] : 1;
+    if (valCol && (typeof v !== 'number' || isNaN(v))) continue;
+    groups[k].push(v);
+  }
+  const out = {};
+  for (const [k, arr] of Object.entries(groups)) {
+    if (aggFn === 'sum') out[k] = arr.reduce((a, b) => a + b, 0);
+    else if (aggFn === 'avg') out[k] = arr.reduce((a, b) => a + b, 0) / arr.length;
+    else if (aggFn === 'count') out[k] = arr.length;
+  }
+  return out;
+}
+
+const chartColors = ['#7c8cff', '#4ec9b0', '#f3c969', '#ef6a6a', '#c792ea', '#82d4ff', '#ff9e80', '#a5d6a7', '#ffd54f', '#90caf9'];
+
+function makeBarChart(canvasId, labels, data, title, color = '#7c8cff') {
+  if (state.charts[canvasId]) state.charts[canvasId].destroy();
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  state.charts[canvasId] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{ label: title, data: data, backgroundColor: color, borderColor: color, borderWidth: 1 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#e6e8ef' } } },
+      scales: {
+        x: { ticks: { color: '#9aa0b4', maxRotation: 45, minRotation: 0 }, grid: { color: '#2a2f3f' } },
+        y: { ticks: { color: '#9aa0b4' }, grid: { color: '#2a2f3f' } }
+      }
+    }
+  });
+}
+
+function makeLineChart(canvasId, labels, data, title) {
+  if (state.charts[canvasId]) state.charts[canvasId].destroy();
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  state.charts[canvasId] = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{ label: title, data: data, borderColor: '#4ec9b0', backgroundColor: 'rgba(78,201,176,0.15)', fill: true, tension: 0.3 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#e6e8ef' } } },
+      scales: {
+        x: { ticks: { color: '#9aa0b4', maxTicksLimit: 12 }, grid: { color: '#2a2f3f' } },
+        y: { ticks: { color: '#9aa0b4' }, grid: { color: '#2a2f3f' } }
+      }
+    }
+  });
+}
+
+function makePieChart(canvasId, labels, data, title) {
+  if (state.charts[canvasId]) state.charts[canvasId].destroy();
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  state.charts[canvasId] = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: labels,
+      datasets: [{ label: title, data: data, backgroundColor: chartColors, borderColor: '#171a24', borderWidth: 2 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'right', labels: { color: '#e6e8ef', font: { size: 11 } } } }
+    }
+  });
+}
+
+function makeScatterChart(canvasId, points, xLabel, yLabel) {
+  if (state.charts[canvasId]) state.charts[canvasId].destroy();
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  state.charts[canvasId] = new Chart(ctx, {
+    type: 'scatter',
+    data: {
+      datasets: [{ label: `${xLabel} vs ${yLabel}`, data: points, backgroundColor: 'rgba(124,140,255,0.6)', borderColor: '#7c8cff' }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#e6e8ef' } } },
+      scales: {
+        x: { title: { display: true, text: xLabel, color: '#9aa0b4' }, ticks: { color: '#9aa0b4' }, grid: { color: '#2a2f3f' } },
+        y: { title: { display: true, text: yLabel, color: '#9aa0b4' }, ticks: { color: '#9aa0b4' }, grid: { color: '#2a2f3f' } }
+      }
+    }
+  });
+}
+
+function renderChart1() {
+  const val = document.getElementById('chart1Select').value;
+  if (!val) return;
+  const parts = val.split('|');
+  const keyCol = parts[0];
+  const valCol = parts[1];
+  const grouped = valCol
+    ? groupBy(state.data, keyCol, valCol, 'sum')
+    : groupBy(state.data, keyCol, null, 'count');
+  // Sort desc, top 15
+  const sorted = Object.entries(grouped).sort((a, b) => b[1] - a[1]).slice(0, 15);
+  const labels = sorted.map(x => x[0]);
+  const data = sorted.map(x => Math.round(x[1] * 100) / 100);
+  makeBarChart('chart1', labels, data, valCol ? `sum(${valCol})` : `count of ${keyCol}`);
+}
+
+function renderChart2() {
+  const val = document.getElementById('chart2Select').value;
+  if (!val) return;
+  const [keyCol, valCol] = val.split('|');
+  const keyType = state.columnTypes[keyCol];
+  if (keyType === 'date') {
+    // Group by month
+    const grouped = {};
+    for (const r of state.data) {
+      const d = r[keyCol];
+      if (!d) continue;
+      const ym = String(d).slice(0, 7);
+      if (typeof r[valCol] !== 'number') continue;
+      grouped[ym] = (grouped[ym] || 0) + r[valCol];
+    }
+    const sorted = Object.entries(grouped).sort((a, b) => a[0].localeCompare(b[0]));
+    makeLineChart('chart2', sorted.map(x => x[0]), sorted.map(x => Math.round(x[1] * 100) / 100), `sum(${valCol}) by month`);
+  } else {
+    const grouped = groupBy(state.data, keyCol, valCol, 'avg');
+    const sorted = Object.entries(grouped).sort((a, b) => b[1] - a[1]).slice(0, 15);
+    makeBarChart('chart2', sorted.map(x => x[0]), sorted.map(x => Math.round(x[1] * 100) / 100), `avg(${valCol})`, '#4ec9b0');
+  }
+}
+
+function renderChart3() {
+  const keyCol = document.getElementById('chart3Select').value;
+  if (!keyCol) return;
+  const grouped = groupBy(state.data, keyCol, null, 'count');
+  const sorted = Object.entries(grouped).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  makePieChart('chart3', sorted.map(x => x[0]), sorted.map(x => x[1]), keyCol);
+}
+
+function renderChart4() {
+  const val = document.getElementById('chart4Select').value;
+  if (!val) return;
+  if (val.includes('|')) {
+    const [a, b] = val.split('|');
+    const points = state.data
+      .filter(r => typeof r[a] === 'number' && typeof r[b] === 'number')
+      .slice(0, 500)
+      .map(r => ({ x: r[a], y: r[b] }));
+    makeScatterChart('chart4', points, a, b);
+  } else {
+    const grouped = groupBy(state.data, val, null, 'count');
+    const sorted = Object.entries(grouped).sort((a, b) => b[1] - a[1]).slice(0, 12);
+    makeBarChart('chart4', sorted.map(x => x[0]), sorted.map(x => x[1]), `count`, '#c792ea');
+  }
+}
+
+function renderAllCharts() {
+  renderChart1();
+  renderChart2();
+  renderChart3();
+  renderChart4();
+}
+
+// =============== Q&A ===============
+function renderSuggestedQuestions() {
+  const container = document.getElementById('suggestedQuestions');
+  const numericCols = state.columns.filter(c => state.columnTypes[c] === 'number');
+  const stringCols = state.columns.filter(c => state.columnTypes[c] === 'string');
+  const dateCols = state.columns.filter(c => state.columnTypes[c] === 'date');
+  const questions = [];
+  if (numericCols.length && stringCols.length) {
+    questions.push(`What are the top 5 ${stringCols[0]} by ${numericCols[0]}?`);
+  }
+  if (numericCols.length >= 2) {
+    questions.push(`What's the correlation between ${numericCols[0]} and ${numericCols[1]}?`);
+  }
+  if (dateCols.length && numericCols.length) {
+    questions.push(`Show me the monthly trend of ${numericCols[0]}.`);
+  }
+  if (stringCols.length) {
+    questions.push(`What's the distribution of ${stringCols[0]}?`);
+  }
+  questions.push('Give me a summary of key insights from this data.');
+  questions.push('What anomalies or outliers do you see?');
+  container.innerHTML = questions.map(q => `<div class="sq" onclick="setQuestion('${escapeHtml(q).replaceAll("'", "\\'")}')">${escapeHtml(q)}</div>`).join('');
+}
+
+function setQuestion(q) {
+  document.getElementById('qaInput').value = q;
+  document.getElementById('qaInput').focus();
+}
+
+function clearEmpty() {
+  const chat = document.getElementById('qaChat');
+  const es = chat.querySelector('.empty-state');
+  if (es) es.remove();
+}
+
+function appendMessage(role, content, className = '') {
+  clearEmpty();
+  const chat = document.getElementById('qaChat');
+  const div = document.createElement('div');
+  div.className = 'qa-msg ' + role + (className ? ' ' + className : '');
+  if (role === 'assistant') {
+    div.innerHTML = formatAssistantMessage(content);
+  } else {
+    div.textContent = content;
+  }
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+function formatAssistantMessage(text) {
+  // Simple markdown: code blocks, inline code, bold, tables
+  let html = escapeHtml(text);
+  // code blocks ```...```
+  html = html.replace(/```([\s\S]*?)```/g, (m, code) => `<pre>${code}</pre>`);
+  // inline code
+  html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // bold
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // simple markdown tables
+  html = html.replace(/((?:^\|.+\|\s*\n)+)/gm, (match) => {
+    const lines = match.trim().split('\n').filter(l => l.trim().startsWith('|'));
+    if (lines.length < 2) return match;
+    const rows = lines.map(l => l.split('|').slice(1, -1).map(c => c.trim()));
+    // Detect separator row
+    const sepIdx = rows.findIndex(r => r.every(c => /^:?-+:?$/.test(c)));
+    let header, body;
+    if (sepIdx === 1) {
+      header = rows[0];
+      body = rows.slice(2);
+    } else {
+      header = rows[0];
+      body = rows.slice(1);
+    }
+    return '<table><thead><tr>' + header.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>' +
+      body.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
+  });
+  return html;
+}
+
+function buildDataContext() {
+  // Build a compact context for Gemini: schema + sample rows + summary stats
+  const numericCols = state.columns.filter(c => state.columnTypes[c] === 'number');
+  const stringCols = state.columns.filter(c => state.columnTypes[c] === 'string');
+
+  const schema = state.columns.map(c => `- ${c} (${state.columnTypes[c]})`).join('\n');
+
+  // Summary stats for numeric columns
+  const numStats = numericCols.map(col => {
+    const vals = state.data.map(r => r[col]).filter(v => typeof v === 'number' && !isNaN(v));
+    if (!vals.length) return `- ${col}: no numeric data`;
+    const sum = vals.reduce((a, b) => a + b, 0);
+    const avg = sum / vals.length;
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    return `- ${col}: sum=${formatNumber(Math.round(sum * 100) / 100)}, avg=${formatNumber(Math.round(avg * 100) / 100)}, min=${formatNumber(min)}, max=${formatNumber(max)}, n=${vals.length}`;
+  }).join('\n');
+
+  // Category breakdowns for string cols (top values)
+  const catStats = stringCols.slice(0, 6).map(col => {
+    const grouped = groupBy(state.data, col, null, 'count');
+    const top = Object.entries(grouped).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    return `- ${col}: ${top.map(([k, v]) => `${k}=${v}`).join(', ')}`;
+  }).join('\n');
+
+  // Sample rows (first 5 + random 5)
+  const sampleIndices = new Set([0, 1, 2, 3, 4]);
+  for (let i = 0; i < 5 && sampleIndices.size < 10; i++) {
+    sampleIndices.add(Math.floor(Math.random() * state.data.length));
+  }
+  const sampleRows = Array.from(sampleIndices).map(i => state.data[i]);
+
+  return `You are a data analyst. You are answering questions about the dataset below.
+
+DATASET: ${state.filename}
+ROW COUNT: ${state.data.length}
+
+SCHEMA:
+${schema}
+
+NUMERIC COLUMN STATS:
+${numStats}
+
+TOP VALUES PER CATEGORY:
+${catStats}
+
+SAMPLE ROWS (JSON):
+${JSON.stringify(sampleRows, null, 2)}
+
+When answering:
+- Use specific numbers from the stats above when possible.
+- If the question requires computation not shown, say what you'd compute and give your best estimate based on the sample.
+- Keep answers concise and data-focused.
+- Use markdown tables for comparisons when helpful.
+- If the question is ambiguous, state your interpretation then answer.`;
+}
+
+async function askQuestion() {
+  const input = document.getElementById('qaInput');
+  const question = input.value.trim();
+  if (!question) return;
+
+  if (!state.apiKey) {
+    showToast('Please add your Gemini API key in Settings first', 'error');
+    openSettings();
+    return;
+  }
+  if (!state.data) {
+    showToast('Please load a dataset first', 'error');
+    return;
+  }
+
+  input.value = '';
+  appendMessage('user', question);
+
+  // Loading indicator
+  const loadingDiv = appendMessage('assistant', '');
+  loadingDiv.innerHTML = '<span class="loading"></span>Thinking...';
+
+  document.getElementById('askBtn').disabled = true;
+  document.getElementById('askBtn').innerHTML = '<span class="loading"></span>';
+
+  try {
+    const systemContext = buildDataContext();
+    const answer = await callGemini(systemContext, question);
+    loadingDiv.innerHTML = formatAssistantMessage(answer);
+    state.qaHistory.push({ role: 'user', content: question, timestamp: new Date().toISOString() });
+    state.qaHistory.push({ role: 'assistant', content: answer, timestamp: new Date().toISOString() });
+  } catch (err) {
+    loadingDiv.className = 'qa-msg error';
+    loadingDiv.textContent = '❌ ' + err.message;
+  } finally {
+    document.getElementById('askBtn').disabled = false;
+    document.getElementById('askBtn').textContent = 'Ask';
+    const chat = document.getElementById('qaChat');
+    chat.scrollTop = chat.scrollHeight;
+  }
+}
+
+async function callGemini(systemContext, userQuestion) {
+  const model = state.model;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
+
+  const body = {
+    contents: [
+      { role: 'user', parts: [{ text: systemContext + '\n\n---\n\nUser question: ' + userQuestion }] }
+    ],
+    generationConfig: {
+      temperature: 0.3,
+      maxOutputTokens: 2048,
+    }
+  };
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    let errMsg = `API error ${res.status}`;
+    try {
+      const errJson = await res.json();
+      if (errJson.error && errJson.error.message) errMsg = errJson.error.message;
+    } catch (_) {}
+    if (res.status === 400) errMsg = `Invalid request or API key. ${errMsg}`;
+    if (res.status === 403) errMsg = `API key rejected or quota exceeded. ${errMsg}`;
+    if (res.status === 429) errMsg = `Rate limit exceeded. Wait a moment and try again.`;
+    throw new Error(errMsg);
+  }
+
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
+  if (!text) {
+    throw new Error('Empty response from Gemini. The model may have refused to answer.');
+  }
+  return text;
+}
+
+function exportAnalysis() {
+  if (!state.qaHistory.length) {
+    showToast('No Q&A history yet. Ask a question first.', 'error');
+    return;
+  }
+  const now = new Date().toISOString();
+  let md = `# Data Analysis Report\n\n`;
+  md += `**Generated:** ${now}\n`;
+  md += `**Dataset:** ${state.filename}\n`;
+  md += `**Rows:** ${state.data.length} • **Columns:** ${state.columns.length}\n`;
+  md += `**Model:** ${state.model}\n\n`;
+  md += `## Schema\n\n`;
+  for (const c of state.columns) {
+    md += `- **${c}** (${state.columnTypes[c]})\n`;
+  }
+  md += `\n## Q&A Session\n\n`;
+  for (const m of state.qaHistory) {
+    if (m.role === 'user') {
+      md += `### Q: ${m.content}\n\n`;
+    } else {
+      md += `${m.content}\n\n---\n\n`;
+    }
+  }
+  const blob = new Blob([md], { type: 'text/markdown' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `analysis_${now.replace(/[:.]/g, '-')}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Analysis exported', 'success');
+}
+
+// =============== Drag & Drop ===============
+const dropZone = document.getElementById('dropZone');
+dropZone.addEventListener('click', () => document.getElementById('fileInput').click());
+['dragover', 'dragenter'].forEach(ev => dropZone.addEventListener(ev, e => {
+  e.preventDefault(); dropZone.classList.add('drag');
+}));
+['dragleave', 'drop'].forEach(ev => dropZone.addEventListener(ev, e => {
+  e.preventDefault(); dropZone.classList.remove('drag');
+}));
+dropZone.addEventListener('drop', e => {
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.csv')) {
+    showToast('Please drop a .csv file', 'error');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => parseAndLoadCsv(reader.result, file.name);
+  reader.readAsText(file);
+});
+
+// =============== Embedded sample (fallback if fetch fails) ===============
+// Small sample so the app works even when served via file:// with no CORS
+const EMBEDDED_SAMPLE_CSV = `OrderID,OrderDate,Product,Category,Quantity,UnitPrice,NetAmount,Profit,Region,Channel,CustomerSegment,CustomerSatisfaction,Returned
+ORD-10001,2023-01-05,Wireless Headphones,Electronics,2,149.99,299.98,134.99,North America,Online,Consumer,4.2,No
+ORD-10002,2023-01-06,Smart Watch,Electronics,1,249.99,249.99,124.99,Europe,Retail Store,Consumer,3.8,No
+ORD-10003,2023-01-08,USB-C Cable,Accessories,5,12.99,64.95,45.47,Asia Pacific,Mobile App,Consumer,4.5,No
+ORD-10004,2023-01-10,Mechanical Keyboard,Electronics,1,129.99,117.00,51.50,North America,Online,Business,4.0,No
+ORD-10005,2023-01-12,Monitor 27-inch,Electronics,3,329.99,989.97,395.99,Europe,Online,Business,4.7,No
+ORD-10006,2023-01-15,Coffee Mug,Home,10,14.99,134.91,101.18,Asia Pacific,Retail Store,Consumer,4.1,No
+ORD-10007,2023-01-18,Yoga Mat,Fitness,2,39.99,79.98,47.99,North America,Mobile App,Consumer,4.3,No
+ORD-10008,2023-01-22,Ergonomic Mouse,Accessories,4,35.99,129.56,84.21,Latin America,Online,Business,4.0,Yes
+ORD-10009,2023-02-01,Bluetooth Speaker,Electronics,2,89.99,161.98,80.99,Europe,Online,Consumer,3.5,Yes
+ORD-10010,2023-02-05,Laptop Stand,Accessories,3,45.99,124.17,74.50,North America,Retail Store,Consumer,4.4,No
+ORD-10011,2023-02-10,Running Shoes,Fitness,1,119.99,107.99,48.59,Asia Pacific,Online,Consumer,4.2,No
+ORD-10012,2023-02-14,Desk Organizer,Office,5,28.99,130.46,84.80,North America,Mobile App,Business,4.6,No
+ORD-10013,2023-02-20,Webcam HD,Electronics,2,79.99,143.98,79.19,Europe,Online,Consumer,3.9,No
+ORD-10014,2023-03-01,Water Bottle,Home,6,24.99,134.95,94.47,North America,Retail Store,Consumer,4.5,No
+ORD-10015,2023-03-05,Dumbbells Set,Fitness,1,79.99,71.99,39.60,Middle East,Online,Consumer,4.0,No
+ORD-10016,2023-03-10,Notebook Set,Office,8,18.99,136.73,102.55,North America,Mobile App,Business,4.3,No
+ORD-10017,2023-03-15,Backpack,Accessories,2,59.99,107.98,64.79,Europe,Retail Store,Consumer,4.2,No
+ORD-10018,2023-03-20,Smart Watch,Electronics,5,249.99,1124.95,562.48,North America,Online,Enterprise,4.8,No
+ORD-10019,2023-03-25,Mechanical Keyboard,Electronics,3,129.99,350.97,175.48,Asia Pacific,Online,Business,4.1,No
+ORD-10020,2023-04-01,Resistance Bands,Fitness,4,19.99,71.96,50.37,Latin America,Mobile App,Consumer,4.0,No
+ORD-10021,2023-04-08,Standing Desk Mat,Office,2,49.99,89.98,53.99,Europe,Retail Store,Business,4.5,No
+ORD-10022,2023-04-15,Desk Lamp,Office,3,42.99,115.92,69.55,North America,Online,Consumer,4.2,No
+ORD-10023,2023-04-22,Wireless Headphones,Electronics,1,149.99,134.99,60.74,Middle East,Online,Consumer,3.7,No
+ORD-10024,2023-05-01,Coffee Mug,Home,12,14.99,161.89,121.42,Asia Pacific,Mobile App,Business,4.4,No
+ORD-10025,2023-05-10,Monitor 27-inch,Electronics,1,329.99,296.99,118.80,North America,Online,Business,4.6,No
+ORD-10026,2023-05-18,Bluetooth Speaker,Electronics,3,89.99,242.97,121.49,Europe,Retail Store,Consumer,3.8,Yes
+ORD-10027,2023-06-01,USB-C Cable,Accessories,10,12.99,116.91,81.84,North America,Online,Business,4.3,No
+ORD-10028,2023-06-15,Laptop Stand,Accessories,4,45.99,165.56,99.34,Asia Pacific,Mobile App,Consumer,4.1,No
+ORD-10029,2023-07-04,Yoga Mat,Fitness,3,39.99,107.97,64.78,North America,Online,Consumer,4.5,No
+ORD-10030,2023-07-20,Running Shoes,Fitness,2,119.99,215.98,97.19,Europe,Retail Store,Consumer,4.2,No
+ORD-10031,2023-08-10,Smart Watch,Electronics,2,249.99,449.98,224.99,North America,Online,Consumer,4.0,No
+ORD-10032,2023-09-05,Webcam HD,Electronics,1,79.99,71.99,39.59,Latin America,Mobile App,Consumer,3.9,No
+ORD-10033,2023-10-15,Ergonomic Mouse,Accessories,2,35.99,64.78,42.11,Europe,Online,Consumer,4.4,No
+ORD-10034,2023-11-20,Wireless Headphones,Electronics,5,149.99,674.96,303.73,North America,Online,Enterprise,4.7,No
+ORD-10035,2023-11-25,Mechanical Keyboard,Electronics,8,129.99,935.93,467.96,Asia Pacific,Online,Enterprise,4.8,No
+ORD-10036,2023-12-01,Monitor 27-inch,Electronics,10,329.99,2969.91,1187.96,North America,Online,Enterprise,4.9,No
+ORD-10037,2023-12-10,Smart Watch,Electronics,3,249.99,674.97,337.49,Europe,Retail Store,Business,4.5,No
+ORD-10038,2023-12-15,Bluetooth Speaker,Electronics,4,89.99,323.96,161.98,North America,Mobile App,Consumer,4.1,No
+ORD-10039,2023-12-20,Coffee Mug,Home,20,14.99,269.82,202.37,Asia Pacific,Retail Store,Business,4.6,No
+ORD-10040,2023-12-22,Notebook Set,Office,15,18.99,256.37,192.27,Europe,Online,Business,4.4,No
+ORD-10041,2024-01-05,Wireless Headphones,Electronics,3,149.99,404.97,182.24,North America,Online,Consumer,4.3,No
+ORD-10042,2024-01-10,Smart Watch,Electronics,2,249.99,449.98,224.99,Europe,Retail Store,Consumer,4.0,Yes
+ORD-10043,2024-01-20,Laptop Stand,Accessories,5,45.99,206.95,124.17,Asia Pacific,Online,Business,4.5,No
+ORD-10044,2024-02-01,Webcam HD,Electronics,3,79.99,215.97,118.78,North America,Mobile App,Consumer,4.2,No
+ORD-10045,2024-02-14,Yoga Mat,Fitness,2,39.99,71.98,43.19,Latin America,Online,Consumer,4.3,No
+ORD-10046,2024-03-01,Monitor 27-inch,Electronics,2,329.99,593.98,237.60,Europe,Online,Business,4.6,No
+ORD-10047,2024-03-15,Running Shoes,Fitness,1,119.99,107.99,48.60,North America,Retail Store,Consumer,4.1,No
+ORD-10048,2024-04-01,Mechanical Keyboard,Electronics,4,129.99,467.96,233.98,Asia Pacific,Online,Business,4.4,No
+ORD-10049,2024-04-20,USB-C Cable,Accessories,20,12.99,233.82,163.67,North America,Mobile App,Enterprise,4.7,No
+ORD-10050,2024-05-10,Smart Watch,Electronics,1,249.99,224.99,112.49,Middle East,Online,Consumer,3.8,No
+ORD-10051,2024-06-01,Bluetooth Speaker,Electronics,2,89.99,161.98,80.99,Europe,Retail Store,Consumer,4.0,No
+ORD-10052,2024-07-04,Coffee Mug,Home,8,14.99,107.93,80.94,North America,Online,Consumer,4.5,No
+ORD-10053,2024-08-15,Dumbbells Set,Fitness,2,79.99,143.98,79.19,Asia Pacific,Mobile App,Business,4.2,No
+ORD-10054,2024-09-10,Desk Lamp,Office,4,42.99,154.56,92.74,Europe,Online,Business,4.3,No
+ORD-10055,2024-10-20,Webcam HD,Electronics,5,79.99,359.96,197.98,North America,Online,Enterprise,4.6,No
+ORD-10056,2024-11-15,Wireless Headphones,Electronics,10,149.99,1349.91,607.46,Europe,Online,Enterprise,4.8,No
+ORD-10057,2024-11-25,Smart Watch,Electronics,8,249.99,1799.93,899.96,North America,Online,Enterprise,4.9,No
+ORD-10058,2024-12-01,Monitor 27-inch,Electronics,5,329.99,1484.96,593.98,Asia Pacific,Online,Business,4.7,No
+ORD-10059,2024-12-10,Mechanical Keyboard,Electronics,4,129.99,467.96,233.98,North America,Retail Store,Business,4.4,No
+ORD-10060,2024-12-20,Bluetooth Speaker,Electronics,6,89.99,485.95,242.97,Europe,Online,Business,4.5,No`;
+
+// =============== Init ===============
+window.addEventListener('DOMContentLoaded', () => {
+  loadStoredSettings();
+});
+</script>
+</body>
+</html>
